@@ -1,0 +1,167 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-jakarta);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: #F1F2F4;
+  --foreground: #17191D;
+  --card: #FFFFFF;
+  --card-foreground: #17191D;
+  --popover: #FFFFFF;
+  --popover-foreground: #17191D;
+  --primary: #2589D8;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F5F6F7;
+  --secondary-foreground: #17191D;
+  --muted: #F5F6F7;
+  --muted-foreground: #858990;
+  --accent: #EAF4FC;
+  --accent-foreground: #1C6FB0;
+  --destructive: #E56C6C;
+  --border: #E9EAED;
+  --input: #E9EAED;
+  --ring: #2589D8;
+  --success: #55B879;
+  --warning: #E9AC49;
+  --danger: #E56C6C;
+  --chart-1: #2589D8;
+  --chart-2: #55B879;
+  --chart-3: #E9AC49;
+  --chart-4: #9B6EDC;
+  --chart-5: #E56C6C;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #17191D;
+  --sidebar-primary: #2589D8;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EAF4FC;
+  --sidebar-accent-foreground: #1C6FB0;
+  --sidebar-border: #E9EAED;
+  --sidebar-ring: #2589D8;
+}
+
+.dark {
+  --background: #131519;
+  --foreground: #F2F3F5;
+  --card: #1B1E23;
+  --card-foreground: #F2F3F5;
+  --popover: #1E2126;
+  --popover-foreground: #F2F3F5;
+  --primary: #3D9AE0;
+  --primary-foreground: #FFFFFF;
+  --secondary: #23272D;
+  --secondary-foreground: #F2F3F5;
+  --muted: #23272D;
+  --muted-foreground: #9BA0A8;
+  --accent: #20303C;
+  --accent-foreground: #7FBCEC;
+  --destructive: #E56C6C;
+  --border: #2A2E35;
+  --input: #2A2E35;
+  --ring: #3D9AE0;
+  --success: #55B879;
+  --warning: #E9AC49;
+  --danger: #E56C6C;
+  --chart-1: #3D9AE0;
+  --chart-2: #55B879;
+  --chart-3: #E9AC49;
+  --chart-4: #9B6EDC;
+  --chart-5: #E56C6C;
+  --sidebar: #1B1E23;
+  --sidebar-foreground: #F2F3F5;
+  --sidebar-primary: #3D9AE0;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #20303C;
+  --sidebar-accent-foreground: #7FBCEC;
+  --sidebar-border: #2A2E35;
+  --sidebar-ring: #3D9AE0;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+@layer components {
+  /* Konsisten dengan referensi: kartu putih, radius 20px, border tipis */
+  .card-soft {
+    @apply rounded-[20px] border border-border bg-card;
+  }
+  .card-hover {
+    @apply transition-shadow duration-200 hover:shadow-[0_8px_24px_rgba(23,25,29,0.07)];
+  }
+  .pill-btn {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-card border border-border px-3.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-accent hover:text-accent-foreground;
+  }
+  .thin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .thin-scroll::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  .thin-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: var(--border);
+  }
+  .thin-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
