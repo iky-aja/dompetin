@@ -14,7 +14,9 @@ import { DatePicker } from "@/components/app/common/DatePicker";
 import { Field } from "@/components/app/common/PageHeader";
 import { ConfirmDialog } from "@/components/app/common/ConfirmDialog";
 import { CategoryIcon } from "@/components/app/common/CategoryIcon";
-import { useFinanceStore, useUiStore } from "@/lib/store";
+import { useFinanceStore, useUiStore, useAuthStore } from "@/lib/store";
+import { dbService } from "@/lib/supabase/service";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { formatIDR, formatAmountInput } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Transaction } from "@/lib/types";
@@ -94,21 +96,34 @@ function TransactionForm({ editing, defaultType, onClose }: TransactionFormProps
     return Object.keys(errs).length === 0;
   }
 
-  function handleFile(file: File) {
-    if (!file.type.startsWith("image/")) {
-      toast.error("File harus berupa gambar (JPG/PNG)");
+  async function handleFile(file: File) {
+    if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+      toast.error("File harus berupa gambar (JPG/PNG/WEBP) atau PDF");
       return;
     }
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      toast.error("Ukuran gambar maksimal 400KB");
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Ukuran file maksimal 5MB");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setAttachment(reader.result as string);
-      toast.success("Struk dilampirkan");
-    };
-    reader.readAsDataURL(file);
+
+    const userId = useAuthStore.getState().userId;
+    if (userId && isSupabaseConfigured()) {
+      toast.loading("Mengunggah struk ke Supabase Storage...", { id: "upload-receipt" });
+      const { url, error } = await dbService.uploadReceipt(file, userId);
+      if (error || !url) {
+        toast.error("Gagal mengunggah struk: " + (error || "Unknown error"), { id: "upload-receipt" });
+        return;
+      }
+      setAttachment(url);
+      toast.success("Struk berhasil diunggah!", { id: "upload-receipt" });
+    } else {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setAttachment(reader.result as string);
+        toast.success("Struk dilampirkan");
+      };
+      reader.readAsDataURL(file);
+    }
   }
 
   function submit() {

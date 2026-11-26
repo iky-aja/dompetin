@@ -27,6 +27,7 @@ import { ConfirmDialog } from "@/components/app/common/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useFinanceStore, useAuthStore } from "@/lib/store";
+import { authService } from "@/lib/supabase/service";
 import { exportCSV, exportPDF, parseImportCSV } from "@/lib/exporters";
 import { AVATAR_COLORS } from "@/lib/icons";
 import { cn } from "@/lib/utils";
@@ -267,9 +268,11 @@ function SecuritySection() {
     toast.success("Password berhasil diubah");
   }
 
-  function handleLogout() {
+  async function handleLogout() {
     setConfirmLogout(false);
+    await authService.signOut();
     logout();
+    toast.success("Berhasil keluar dari akun.");
   }
 
   return (

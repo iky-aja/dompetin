@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { CircleCheck, KeyRound, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/lib/store";
+import { authService } from "@/lib/supabase/service";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 // ============================================================
@@ -23,7 +25,7 @@ export function ForgotPasswordForm({ onSwitch, onSent }: ForgotPasswordFormProps
   const [fieldError, setFieldError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     if (!email.trim()) {
@@ -36,6 +38,19 @@ export function ForgotPasswordForm({ onSwitch, onSent }: ForgotPasswordFormProps
     }
     setFieldError("");
     setLoading(true);
+
+    if (isSupabaseConfigured()) {
+      const { error: resetErr } = await authService.resetPassword(email);
+      setLoading(false);
+      if (resetErr) {
+        setError(resetErr);
+        return;
+      }
+      toast.success("Petunjuk reset password telah dikirim ke email Anda!");
+      onSent(email.trim().toLowerCase());
+      return;
+    }
+
     setTimeout(() => {
       const err = requestPasswordReset(email);
       setLoading(false);

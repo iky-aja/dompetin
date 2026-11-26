@@ -1,32 +1,23 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { ThemeProvider } from "next-themes";
+import { useEffect, useSyncExternalStore } from "react";
 import { Toaster } from "sonner";
 import { Wallet as WalletLogo } from "lucide-react";
 import { AppShell } from "@/components/app/shell/AppShell";
 import { AuthFlow } from "@/components/app/auth/AuthFlow";
 import { useFinanceStore, useAuthStore } from "@/lib/store";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 // ============================================================
 // AppRoot — gerbang auth + tema + toaster global
-// Hydration dideteksi via useSyncExternalStore (tanpa setState
-// di effect) agar splash tidak berkedip saat reload.
 // ============================================================
 
-const noopSubscribe = () => () => {};
+const emptySubscribe = () => () => {};
 
 function useStoreHydrated(): boolean {
   return useSyncExternalStore(
-    (cb) => {
-      const unsub1 = useFinanceStore.persist.onFinishHydration(cb);
-      const unsub2 = useAuthStore.persist.onFinishHydration(cb);
-      return () => {
-        unsub1();
-        unsub2();
-      };
-    },
-    () => useFinanceStore.persist.hasHydrated() && useAuthStore.persist.hasHydrated(),
+    emptySubscribe,
+    () => true,
     () => false
   );
 }
@@ -34,6 +25,31 @@ function useStoreHydrated(): boolean {
 export default function AppRoot() {
   const hydrated = useStoreHydrated();
   const sessionEmail = useAuthStore((s) => s.sessionEmail);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createClient();
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        useAuthStore.getState().setSession(session.user.email ?? null, session.user.id);
+        useFinanceStore.getState().loadFromSupabase(session.user.id);
+      }
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (session?.user) {
+        useAuthStore.getState().setSession(session.user.email ?? null, session.user.id);
+        await useFinanceStore.getState().loadFromSupabase(session.user.id);
+      } else if (event === "SIGNED_OUT") {
+        useAuthStore.getState().logout();
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
 
   if (!hydrated) {
     return (
@@ -49,7 +65,7 @@ export default function AppRoot() {
   }
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
+    <>
       <Toaster
         position="top-center"
         gap={8}
@@ -61,6 +77,6 @@ export default function AppRoot() {
         }}
       />
       {sessionEmail ? <AppShell /> : <AuthFlow />}
-    </ThemeProvider>
+    </>
   );
 }

@@ -2,12 +2,14 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { v4 as uuidv4 } from "uuid";
 import type {
   Wallet,
   Category,
   Transaction,
   Budget,
   SavingsGoal,
+  SavingsEntry,
   Recurring,
   AppNotification,
   AppSettings,
@@ -19,9 +21,10 @@ import type {
 } from "./types";
 import { buildDemoData, makeDemoUser } from "./mock-data";
 import { budgetSpent, budgetLevel, dueOccurrences, goalProgress } from "./finance";
+import { dbService } from "./supabase/service";
 
 // ============================================================
-// Store keuangan utama (persist ke localStorage)
+// Store keuangan utama (persist ke localStorage + sync Supabase)
 // ============================================================
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -34,8 +37,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notifSavings: true,
 };
 
-function uid(prefix: string): string {
-  return `${prefix}_${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+function uid(_prefix?: string): string {
+  return uuidv4();
+}
+
+function getActiveUserId(): string | null {
+  return useAuthStore.getState().userId;
 }
 
 export interface NewTransactionInput {
@@ -65,6 +72,7 @@ interface FinanceState {
   seeded: boolean;
 
   // data
+  loadFromSupabase: (userId: string) => Promise<boolean>;
   seedDemoData: () => void;
   clearAllData: () => void;
   setUser: (user: UserProfile | null) => void;
@@ -129,6 +137,49 @@ export const useFinanceStore = create<FinanceState>()(
       settings: DEFAULT_SETTINGS,
       seeded: false,
 
+      loadFromSupabase: async (userId: string) => {
+        try {
+          const res = await dbService.fetchFullUserData(userId);
+          if (!res) return false;
+
+          let loadedCategories = res.categories;
+          // Fallback jika belum ada kategori bawaan di Supabase
+          if (loadedCategories.length === 0) {
+            const { categories: defaultCats } = buildDemoData();
+            loadedCategories = defaultCats;
+          }
+
+          set({
+            user: res.user ? { ...res.user, email: useAuthStore.getState().sessionEmail || "" } : get().user,
+            settings: { ...get().settings, ...res.settingsPatch },
+            wallets: res.wallets,
+            categories: loadedCategories,
+            transactions: res.transactions,
+            budgets: res.budgets,
+            savingsGoals: res.savingsGoals,
+            recurrings: res.recurrings,
+            notifications: res.notifications,
+            seeded: true,
+          });
+
+          // Jika user baru belum punya dompet sama sekali, buatkan dompet awal "Tunai"
+          if (res.wallets.length === 0) {
+            get().addWallet({
+              name: "Tunai",
+              type: "cash",
+              icon: "banknote",
+              color: "#55B879",
+              initialBalance: 0,
+            });
+          }
+
+          return true;
+        } catch (err) {
+          console.error("Gagal sinkronisasi data dari Supabase:", err);
+          return false;
+        }
+      },
+
       seedDemoData: () => {
         const bundle = buildDemoData();
         set({
@@ -158,14 +209,31 @@ export const useFinanceStore = create<FinanceState>()(
       },
 
       setUser: (user) => set({ user }),
-      updateUser: (patch) =>
-        set((s) => ({ user: s.user ? { ...s.user, ...patch } : s.user })),
-      updateSettings: (patch) =>
-        set((s) => ({ settings: { ...s.settings, ...patch } })),
+      updateUser: (patch) => {
+        set((s) => ({ user: s.user ? { ...s.user, ...patch } : s.user }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.updateProfile(uidUser, patch).catch(console.error);
+        }
+      },
+      updateSettings: (patch) => {
+        set((s) => ({ settings: { ...s.settings, ...patch } }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.updateProfile(uidUser, {}, patch).catch(console.error);
+        }
+      },
 
       addTransaction: (input) => {
         const tx: Transaction = { ...input, id: uid("tx"), createdAt: new Date().toISOString() };
         set((s) => ({ transactions: [tx, ...s.transactions] }));
+
+        // Sync Supabase
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.saveTransaction(tx, uidUser).catch(console.error);
+        }
+
         // Efek samping: notifikasi anggaran
         const state = get();
         if (input.type === "expense" && input.categoryId && state.settings.notifBudget) {
@@ -197,32 +265,60 @@ export const useFinanceStore = create<FinanceState>()(
         return tx;
       },
 
-      updateTransaction: (id, patch) =>
+      updateTransaction: (id, patch) => {
         set((s) => ({
           transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-        })),
+        }));
+        const updated = get().transactions.find((t) => t.id === id);
+        const uidUser = getActiveUserId();
+        if (updated && uidUser) {
+          dbService.saveTransaction(updated, uidUser).catch(console.error);
+        }
+      },
 
-      deleteTransaction: (id) =>
-        set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) })),
+      deleteTransaction: (id) => {
+        set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.deleteTransaction(id).catch(console.error);
+        }
+      },
 
-      addWallet: (input) =>
+      addWallet: (input) => {
+        const w: Wallet = { ...input, id: uid("w"), createdAt: new Date().toISOString() };
         set((s) => ({
-          wallets: [...s.wallets, { ...input, id: uid("w"), createdAt: new Date().toISOString() }],
-        })),
+          wallets: [...s.wallets, w],
+        }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.saveWallet(w, uidUser).catch(console.error);
+        }
+      },
 
-      updateWallet: (id, patch) =>
+      updateWallet: (id, patch) => {
         set((s) => ({
           wallets: s.wallets.map((w) => (w.id === id ? { ...w, ...patch } : w)),
-        })),
+        }));
+        const updated = get().wallets.find((w) => w.id === id);
+        const uidUser = getActiveUserId();
+        if (updated && uidUser) {
+          dbService.saveWallet(updated, uidUser).catch(console.error);
+        }
+      },
 
-      deleteWallet: (id) =>
+      deleteWallet: (id) => {
         set((s) => ({
           wallets: s.wallets.filter((w) => w.id !== id),
           transactions: s.transactions.filter(
             (t) =>
               t.walletId !== id && t.fromWalletId !== id && t.toWalletId !== id
           ),
-        })),
+        }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.deleteWallet(id).catch(console.error);
+        }
+      },
 
       transfer: (fromWalletId, toWalletId, amount, date, note) => {
         get().addTransaction({
@@ -237,55 +333,90 @@ export const useFinanceStore = create<FinanceState>()(
         });
       },
 
-      addBudget: (categoryId, amount) =>
+      addBudget: (categoryId, amount) => {
+        const b: Budget = { id: uid("b"), categoryId, amount, period: "monthly", createdAt: new Date().toISOString() };
         set((s) => ({
-          budgets: [...s.budgets, { id: uid("b"), categoryId, amount, period: "monthly", createdAt: new Date().toISOString() }],
-        })),
+          budgets: [...s.budgets, b],
+        }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.saveBudget(b, uidUser).catch(console.error);
+        }
+      },
 
-      updateBudget: (id, patch) =>
+      updateBudget: (id, patch) => {
         set((s) => ({
           budgets: s.budgets.map((b) => (b.id === id ? { ...b, ...patch } : b)),
-        })),
+        }));
+        const updated = get().budgets.find((b) => b.id === id);
+        const uidUser = getActiveUserId();
+        if (updated && uidUser) {
+          dbService.saveBudget(updated, uidUser).catch(console.error);
+        }
+      },
 
-      deleteBudget: (id) =>
-        set((s) => ({ budgets: s.budgets.filter((b) => b.id !== id) })),
+      deleteBudget: (id) => {
+        set((s) => ({ budgets: s.budgets.filter((b) => b.id !== id) }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.deleteBudget(id).catch(console.error);
+        }
+      },
 
-      addGoal: (input) =>
+      addGoal: (input) => {
+        const g: SavingsGoal = { ...input, id: uid("g"), createdAt: new Date().toISOString(), entries: [], reachedNotified: false };
         set((s) => ({
-          savingsGoals: [
-            ...s.savingsGoals,
-            { ...input, id: uid("g"), createdAt: new Date().toISOString(), entries: [], reachedNotified: false },
-          ],
-        })),
+          savingsGoals: [...s.savingsGoals, g],
+        }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.saveGoal(g, uidUser).catch(console.error);
+        }
+      },
 
-      updateGoal: (id, patch) =>
+      updateGoal: (id, patch) => {
         set((s) => ({
           savingsGoals: s.savingsGoals.map((g) => (g.id === id ? { ...g, ...patch } : g)),
-        })),
+        }));
+        const updated = get().savingsGoals.find((g) => g.id === id);
+        const uidUser = getActiveUserId();
+        if (updated && uidUser) {
+          dbService.saveGoal(updated, uidUser).catch(console.error);
+        }
+      },
 
-      deleteGoal: (id) =>
+      deleteGoal: (id) => {
         set((s) => ({
           savingsGoals: s.savingsGoals.filter((g) => g.id !== id),
           transactions: s.transactions.filter((t) => t.goalId !== id),
-        })),
+        }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.deleteGoal(id).catch(console.error);
+        }
+      },
 
       depositGoal: (goalId, amount, walletId, date, note) => {
         const state = get();
         const goal = state.savingsGoals.find((g) => g.id === goalId);
         if (!goal) return;
+        const entry: SavingsEntry = { id: uid("e"), goalId, type: "deposit", amount, date, walletId, note };
         set((s) => ({
           savingsGoals: s.savingsGoals.map((g) =>
             g.id === goalId
               ? {
                   ...g,
-                  entries: [
-                    { id: uid("e"), goalId, type: "deposit" as const, amount, date, walletId, note },
-                    ...g.entries,
-                  ],
+                  entries: [entry, ...g.entries],
                 }
               : g
           ),
         }));
+
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.saveSavingsEntry(entry).catch(console.error);
+        }
+
         if (walletId) {
           get().addTransaction({
             type: "savings_deposit",
@@ -320,19 +451,23 @@ export const useFinanceStore = create<FinanceState>()(
         const state = get();
         const goal = state.savingsGoals.find((g) => g.id === goalId);
         if (!goal) return;
+        const entry: SavingsEntry = { id: uid("e"), goalId, type: "withdraw", amount, date, walletId, note };
         set((s) => ({
           savingsGoals: s.savingsGoals.map((g) =>
             g.id === goalId
               ? {
                   ...g,
-                  entries: [
-                    { id: uid("e"), goalId, type: "withdraw" as const, amount, date, walletId, note },
-                    ...g.entries,
-                  ],
+                  entries: [entry, ...g.entries],
                 }
               : g
           ),
         }));
+
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.saveSavingsEntry(entry).catch(console.error);
+        }
+
         if (walletId) {
           get().addTransaction({
             type: "savings_withdraw",
@@ -351,21 +486,35 @@ export const useFinanceStore = create<FinanceState>()(
         }));
       },
 
-      addRecurring: (input) =>
+      addRecurring: (input) => {
+        const rec: Recurring = { ...input, id: uid("r"), createdAt: new Date().toISOString() };
         set((s) => ({
-          recurrings: [
-            ...s.recurrings,
-            { ...input, id: uid("r"), createdAt: new Date().toISOString() },
-          ],
-        })),
+          recurrings: [...s.recurrings, rec],
+        }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.saveRecurring(rec, uidUser).catch(console.error);
+        }
+      },
 
-      updateRecurring: (id, patch) =>
+      updateRecurring: (id, patch) => {
         set((s) => ({
           recurrings: s.recurrings.map((r) => (r.id === id ? { ...r, ...patch } : r)),
-        })),
+        }));
+        const updated = get().recurrings.find((r) => r.id === id);
+        const uidUser = getActiveUserId();
+        if (updated && uidUser) {
+          dbService.saveRecurring(updated, uidUser).catch(console.error);
+        }
+      },
 
-      deleteRecurring: (id) =>
-        set((s) => ({ recurrings: s.recurrings.filter((r) => r.id !== id) })),
+      deleteRecurring: (id) => {
+        set((s) => ({ recurrings: s.recurrings.filter((r) => r.id !== id) }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.deleteRecurring(id).catch(console.error);
+        }
+      },
 
       processDueRecurrings: () => {
         const state = get();
@@ -401,26 +550,49 @@ export const useFinanceStore = create<FinanceState>()(
               return u ?? r;
             }),
           }));
+
+          const uidUser = getActiveUserId();
+          if (uidUser) {
+            for (const tx of newTx) {
+              dbService.saveTransaction(tx, uidUser).catch(console.error);
+            }
+            for (const ur of updatedRecs) {
+              dbService.saveRecurring(ur, uidUser).catch(console.error);
+            }
+          }
+
           if (state.settings.notifRecurring) {
             get().pushNotification(
               "recurring",
               "Transaksi berulang diproses",
-              `${created} transaksi berulang telah ditambahkan oleh simulasi lokal.`
+              `${created} transaksi berulang telah ditambahkan oleh sistem.`
             );
           }
         }
         return created;
       },
 
-      addCategory: (input) =>
+      addCategory: (input) => {
+        const c: Category = { ...input, id: uid("c"), isDefault: false };
         set((s) => ({
-          categories: [...s.categories, { ...input, id: uid("c"), isDefault: false }],
-        })),
+          categories: [...s.categories, c],
+        }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.saveCategory(c, uidUser).catch(console.error);
+        }
+      },
 
-      updateCategory: (id, patch) =>
+      updateCategory: (id, patch) => {
         set((s) => ({
           categories: s.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)),
-        })),
+        }));
+        const updated = get().categories.find((c) => c.id === id);
+        const uidUser = getActiveUserId();
+        if (updated && uidUser) {
+          dbService.saveCategory(updated, uidUser).catch(console.error);
+        }
+      },
 
       deleteCategory: (id) => {
         const used = get().transactions.some((t) => t.categoryId === id);
@@ -428,25 +600,48 @@ export const useFinanceStore = create<FinanceState>()(
         const usedBudget = get().budgets.some((b) => b.categoryId === id);
         if (usedBudget) return "Kategori tidak dapat dihapus karena masih dipakai pada anggaran.";
         set((s) => ({ categories: s.categories.filter((c) => c.id !== id) }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.deleteCategory(id).catch(console.error);
+        }
         return null;
       },
 
-      pushNotification: (type, title, message) =>
+      pushNotification: (type, title, message) => {
+        const notif: AppNotification = { id: uid("n"), type, title, message, date: new Date().toISOString(), read: false };
         set((s) => ({
-          notifications: [
-            { id: uid("n"), type, title, message, date: new Date().toISOString(), read: false },
-            ...s.notifications,
-          ].slice(0, 60),
-        })),
-      markNotificationRead: (id) =>
+          notifications: [notif, ...s.notifications].slice(0, 60),
+        }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.saveNotification(notif, uidUser).catch(console.error);
+        }
+      },
+
+      markNotificationRead: (id) => {
         set((s) => ({
           notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
-        })),
-      markAllNotificationsRead: () =>
-        set((s) => ({ notifications: s.notifications.map((n) => ({ ...n, read: true })) })),
+        }));
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.markNotificationRead(id).catch(console.error);
+        }
+      },
+
+      markAllNotificationsRead: () => {
+        set((s) => ({ notifications: s.notifications.map((n) => ({ ...n, read: true })) }));
+      },
+
       deleteNotification: (id) =>
         set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
-      clearNotifications: () => set({ notifications: [] }),
+
+      clearNotifications: () => {
+        set({ notifications: [] });
+        const uidUser = getActiveUserId();
+        if (uidUser) {
+          dbService.clearNotifications(uidUser).catch(console.error);
+        }
+      },
     }),
     {
       name: "dompetacu-finance",
@@ -457,13 +652,15 @@ export const useFinanceStore = create<FinanceState>()(
 );
 
 // ============================================================
-// Store autentikasi mock (persist ke localStorage)
+// Store autentikasi (mendukung Supabase Auth + akun demo)
 // ============================================================
 
 interface AuthState {
   users: AuthUser[];
   sessionEmail: string | null;
+  userId: string | null;
   pendingResetEmail: string | null;
+  setSession: (email: string | null, userId: string | null) => void;
   register: (name: string, email: string, password: string) => string | null;
   login: (email: string, password: string) => string | null;
   logout: () => void;
@@ -484,7 +681,10 @@ export const useAuthStore = create<AuthState>()(
     (set, get) => ({
       users: [DEMO_AUTH_USER],
       sessionEmail: null,
+      userId: null,
       pendingResetEmail: null,
+
+      setSession: (email, userId) => set({ sessionEmail: email, userId }),
 
       register: (name, email, password) => {
         const normalized = email.trim().toLowerCase();
@@ -503,11 +703,11 @@ export const useAuthStore = create<AuthState>()(
         const user = get().users.find((u) => u.email === normalized);
         if (!user) return "Email tidak ditemukan.";
         if (user.password !== password) return "Password salah. Coba lagi.";
-        set({ sessionEmail: normalized });
+        set({ sessionEmail: normalized, userId: null });
         return null;
       },
 
-      logout: () => set({ sessionEmail: null }),
+      logout: () => set({ sessionEmail: null, userId: null }),
 
       requestPasswordReset: (email) => {
         const normalized = email.trim().toLowerCase();
