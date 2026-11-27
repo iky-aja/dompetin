@@ -16,7 +16,6 @@ import {
   Palette,
   Settings2,
   ShieldCheck,
-  Sparkles,
   Sun,
   Trash2,
   UserRound,
@@ -458,11 +457,9 @@ function DataSection() {
   const settings = useFinanceStore((s) => s.settings);
   const user = useFinanceStore((s) => s.user);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
-  const seedDemoData = useFinanceStore((s) => s.seedDemoData);
   const clearAllData = useFinanceStore((s) => s.clearAllData);
 
   const fileRef = useRef<HTMLInputElement>(null);
-  const [confirmDemo, setConfirmDemo] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
 
   function handleExportCSV() {
@@ -497,12 +494,6 @@ function DataSection() {
       toast.error("Gagal membaca file CSV.");
     };
     reader.readAsText(file);
-  }
-
-  function handleSeedDemo() {
-    seedDemoData();
-    setConfirmDemo(false);
-    toast.success("Data demo berhasil dimuat");
   }
 
   function handleClearAll() {
@@ -542,14 +533,6 @@ function DataSection() {
         </Button>
         <Button
           variant="outline"
-          onClick={() => setConfirmDemo(true)}
-          className="h-11 rounded-xl border-border bg-transparent text-[13px] font-semibold hover:bg-secondary"
-        >
-          <Sparkles className="size-4" />
-          Muat Data Demo
-        </Button>
-        <Button
-          variant="outline"
           onClick={() => setConfirmClear(true)}
           className="h-11 rounded-xl border-danger/40 bg-transparent text-[13px] font-semibold text-danger hover:bg-danger/10 hover:text-danger"
         >
@@ -571,16 +554,6 @@ function DataSection() {
         />
       </div>
 
-      <ConfirmDialog
-        open={confirmDemo}
-        onOpenChange={setConfirmDemo}
-        title="Muat ulang data demo?"
-        description="Seluruh data saat ini akan diganti dengan data demo."
-        confirmLabel="Muat Data Demo"
-        icon="success"
-        variant="primary"
-        onConfirm={handleSeedDemo}
-      />
       <ConfirmDialog
         open={confirmClear}
         onOpenChange={setConfirmClear}

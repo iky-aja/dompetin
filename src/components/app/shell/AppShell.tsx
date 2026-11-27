@@ -46,25 +46,13 @@ const VIEWS = {
 
 export function AppShell() {
   const view = useUiStore((s) => s.view);
-  const user = useFinanceStore((s) => s.user);
   const settings = useFinanceStore((s) => s.settings);
-  const wallets = useFinanceStore((s) => s.wallets);
-  const seeded = useFinanceStore((s) => s.seeded);
-  const seedDemoData = useFinanceStore((s) => s.seedDemoData);
   const processDueRecurrings = useFinanceStore((s) => s.processDueRecurrings);
   const setTheme = useTheme().setTheme;
-
-  // Seed data demo hanya saat pertama kali (belum pernah seeded) & dompet kosong
-  useEffect(() => {
-    if (user && wallets.length === 0 && !seeded) {
-      seedDemoData();
-    }
-  }, [user]);
 
   // Sinkronkan tema dengan pengaturan pengguna
   useEffect(() => {
     setTheme(settings.theme);
-     
   }, [settings.theme]);
 
   // Proses transaksi berulang yang jatuh tempo (simulasi lokal)

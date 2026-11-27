@@ -43,27 +43,17 @@ export function LoginForm({ onSwitch, onLoginSuccess }: LoginFormProps) {
     if (!authUser) return;
     const fin = useFinanceStore.getState();
     if (!fin.user || fin.user.email !== authUser.email) {
-      // Pengguna berbeda: muat data demo untuk akun demo, data kosong untuk akun lain
-      if (authUser.email === "demo@dompetacu.id") {
-        fin.seedDemoData();
-        useFinanceStore.getState().setUser({
-          name: authUser.name,
-          email: authUser.email,
-          avatarColor: "#2589D8",
-        });
-      } else {
-        fin.clearAllData();
-        useFinanceStore.getState().setUser({
-          name: authUser.name,
-          email: authUser.email,
-          avatarColor: "#2589D8",
-        });
-        useFinanceStore.getState().pushNotification(
-          "account",
-          "Selamat datang di DOMPETACU",
-          "Akun Anda berhasil dibuat. Mulai dengan menambahkan dompet dan transaksi pertama Anda."
-        );
-      }
+      fin.clearAllData();
+      useFinanceStore.getState().setUser({
+        name: authUser.name,
+        email: authUser.email,
+        avatarColor: "#2589D8",
+      });
+      useFinanceStore.getState().pushNotification(
+        "account",
+        "Selamat datang di DOMPETACU",
+        "Akun Anda siap digunakan. Mulai dengan menambahkan dompet dan transaksi pertama Anda."
+      );
     } else if (fin.user.name !== authUser.name) {
       fin.setUser({ ...fin.user, name: authUser.name });
     }
@@ -74,20 +64,6 @@ export function LoginForm({ onSwitch, onLoginSuccess }: LoginFormProps) {
     setError("");
     if (!validate()) return;
     setLoading(true);
-
-    // Mode akun demo lokal
-    if (email.trim().toLowerCase() === "demo@dompetacu.id") {
-      const err = login("demo@dompetacu.id", password);
-      setLoading(false);
-      if (err) {
-        setError(err);
-        return;
-      }
-      syncFinanceUser("demo@dompetacu.id");
-      toast.success("Berhasil masuk dengan akun demo!");
-      onLoginSuccess();
-      return;
-    }
 
     // Mode Supabase Auth
     if (isSupabaseConfigured()) {
@@ -128,24 +104,6 @@ export function LoginForm({ onSwitch, onLoginSuccess }: LoginFormProps) {
       setError(googleErr);
       toast.error("Gagal login dengan Google: " + googleErr);
     }
-  }
-
-  function demoLogin() {
-    setEmail("demo@dompetacu.id");
-    setPassword("demo123");
-    setError("");
-    setLoading(true);
-    setTimeout(() => {
-      const err = login("demo@dompetacu.id", "demo123");
-      setLoading(false);
-      if (err) {
-        setError(err);
-        return;
-      }
-      syncFinanceUser("demo@dompetacu.id");
-      toast.success("Berhasil masuk dengan akun demo!");
-      onLoginSuccess();
-    }, 450);
   }
 
   return (
@@ -272,23 +230,6 @@ export function LoginForm({ onSwitch, onLoginSuccess }: LoginFormProps) {
         </svg>
         Masuk dengan Google
       </Button>
-
-      {/* Akun demo */}
-      <div className="rounded-[14px] border border-dashed border-primary/30 bg-accent/60 px-4 py-3.5">
-        <p className="text-[13px] font-semibold text-foreground">Coba aplikasi sekarang</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          Gunakan akun demo: <span className="font-semibold text-foreground">demo@dompetacu.id</span> /{" "}
-          <span className="font-semibold text-foreground">demo123</span>
-        </p>
-        <Button
-          type="button"
-          onClick={demoLogin}
-          variant="outline"
-          className="mt-3 h-9 w-full rounded-[10px] border-primary/40 bg-card text-[13px] font-semibold text-primary hover:bg-accent"
-        >
-          Masuk sebagai Demo
-        </Button>
-      </div>
 
       <p className="pt-1 text-center text-[13px] text-muted-foreground">
         Belum punya akun?{" "}

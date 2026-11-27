@@ -72,7 +72,7 @@ export function AuthFlow() {
         </div>
 
         <p className="mt-5 text-center text-xs text-muted-foreground">
-          DOMPETACU — simulasi frontend. Data tersimpan di localStorage peramban Anda.
+          DOMPETACU — Kelola dan catat keuangan pribadi Anda dengan aman dan rapi.
         </p>
       </div>
     </div>

@@ -19,9 +19,27 @@ import type {
   ViewKey,
   NotificationType,
 } from "./types";
-import { buildDemoData, makeDemoUser } from "./mock-data";
 import { budgetSpent, budgetLevel, dueOccurrences, goalProgress } from "./finance";
 import { dbService } from "./supabase/service";
+
+// ============================================================
+// Kategori bawaan standar (Master Categories)
+// ============================================================
+export const DEFAULT_MASTER_CATEGORIES: Category[] = [
+  { id: "10000000-0000-0000-0000-000000000001", name: "Makanan & Minuman", type: "expense", icon: "utensils", color: "#E9AC49", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000002", name: "Transportasi", type: "expense", icon: "car", color: "#2589D8", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000003", name: "Belanja", type: "expense", icon: "shopping-bag", color: "#9B6EDC", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000004", name: "Tagihan & Utilitas", type: "expense", icon: "receipt", color: "#E56C6C", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000005", name: "Hiburan", type: "expense", icon: "clapperboard", color: "#4EC3C0", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000006", name: "Kesehatan", type: "expense", icon: "heart-pulse", color: "#F2795C", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000007", name: "Pendidikan", type: "expense", icon: "graduation-cap", color: "#6C8AF0", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000008", name: "Rumah & Kos", type: "expense", icon: "home", color: "#7E8B99", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000009", name: "Gaji", type: "income", icon: "briefcase", color: "#55B879", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000010", name: "Freelance", type: "income", icon: "laptop", color: "#2589D8", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000011", name: "Bonus", type: "income", icon: "gift", color: "#E9AC49", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000012", name: "Investasi", type: "income", icon: "trending", color: "#4EC3C0", isDefault: true },
+  { id: "10000000-0000-0000-0000-000000000013", name: "Lainnya", type: "income", icon: "ellipsis", color: "#7E8B99", isDefault: true },
+];
 
 // ============================================================
 // Store keuangan utama (persist ke localStorage + sync Supabase)
@@ -73,7 +91,6 @@ interface FinanceState {
 
   // data
   loadFromSupabase: (userId: string) => Promise<boolean>;
-  seedDemoData: () => void;
   clearAllData: () => void;
   setUser: (user: UserProfile | null) => void;
   updateUser: (patch: Partial<UserProfile>) => void;
@@ -145,8 +162,7 @@ export const useFinanceStore = create<FinanceState>()(
           let loadedCategories = res.categories;
           // Fallback jika belum ada kategori bawaan di Supabase
           if (loadedCategories.length === 0) {
-            const { categories: defaultCats } = buildDemoData();
-            loadedCategories = defaultCats;
+            loadedCategories = DEFAULT_MASTER_CATEGORIES;
           }
 
           set({
@@ -178,21 +194,6 @@ export const useFinanceStore = create<FinanceState>()(
           console.error("Gagal sinkronisasi data dari Supabase:", err);
           return false;
         }
-      },
-
-      seedDemoData: () => {
-        const bundle = buildDemoData();
-        set({
-          user: get().user ?? makeDemoUser(),
-          wallets: bundle.wallets,
-          categories: bundle.categories,
-          transactions: bundle.transactions,
-          budgets: bundle.budgets,
-          savingsGoals: bundle.savingsGoals,
-          recurrings: bundle.recurrings,
-          notifications: bundle.notifications,
-          seeded: true,
-        });
       },
 
       clearAllData: () => {
@@ -595,10 +596,14 @@ export const useFinanceStore = create<FinanceState>()(
       },
 
       deleteCategory: (id) => {
+        const cat = get().categories.find((c) => c.id === id);
+        if (cat?.isDefault) return "Kategori bawaan sistem tidak dapat dihapus.";
         const used = get().transactions.some((t) => t.categoryId === id);
         if (used) return "Kategori tidak dapat dihapus karena masih digunakan oleh transaksi.";
         const usedBudget = get().budgets.some((b) => b.categoryId === id);
         if (usedBudget) return "Kategori tidak dapat dihapus karena masih dipakai pada anggaran.";
+        const usedRec = get().recurrings.some((r) => r.categoryId === id);
+        if (usedRec) return "Kategori tidak dapat dihapus karena masih dipakai pada transaksi berulang.";
         set((s) => ({ categories: s.categories.filter((c) => c.id !== id) }));
         const uidUser = getActiveUserId();
         if (uidUser) {
@@ -652,7 +657,7 @@ export const useFinanceStore = create<FinanceState>()(
 );
 
 // ============================================================
-// Store autentikasi (mendukung Supabase Auth + akun demo)
+// Store autentikasi (mendukung Supabase Auth + akun lokal)
 // ============================================================
 
 interface AuthState {
@@ -670,16 +675,10 @@ interface AuthState {
   changePassword: (email: string, currentPassword: string, newPassword: string) => string | null;
 }
 
-const DEMO_AUTH_USER: AuthUser = {
-  name: "Andi Pratama",
-  email: "demo@dompetacu.id",
-  password: "demo123",
-};
-
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
-      users: [DEMO_AUTH_USER],
+      users: [],
       sessionEmail: null,
       userId: null,
       pendingResetEmail: null,

@@ -143,7 +143,7 @@ export function ResetPasswordForm({ email, onSwitch, onResetSuccess }: ResetPass
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     const errs: Record<string, string> = {};
     if (!password) errs.password = "Password baru wajib diisi";
@@ -152,6 +152,19 @@ export function ResetPasswordForm({ email, onSwitch, onResetSuccess }: ResetPass
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
     setLoading(true);
+
+    if (isSupabaseConfigured()) {
+      const { error: updateErr } = await authService.updatePassword(password);
+      setLoading(false);
+      if (updateErr) {
+        toast.error("Gagal mengubah password: " + updateErr);
+        return;
+      }
+      toast.success("Password berhasil diubah. Silakan login dengan password baru.");
+      onResetSuccess();
+      return;
+    }
+
     setTimeout(() => {
       const err = resetPassword(password);
       setLoading(false);

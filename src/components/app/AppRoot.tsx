@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app/shell/AppShell";
 import { AuthFlow } from "@/components/app/auth/AuthFlow";
 import { useFinanceStore, useAuthStore } from "@/lib/store";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { initDatabaseSync } from "@/lib/supabase/service";
 
 // ============================================================
 // AppRoot — gerbang auth + tema + toaster global
@@ -15,7 +16,7 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 const emptySubscribe = () => () => {};
 
 function useStoreHydrated(): boolean {
-  return useSyncExternalStore(
+  return useSyncExternalStore( 
     emptySubscribe,
     () => true,
     () => false
@@ -28,6 +29,7 @@ export default function AppRoot() {
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
+    const cleanupSync = initDatabaseSync();
     const supabase = createClient();
 
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -48,6 +50,7 @@ export default function AppRoot() {
 
     return () => {
       subscription.unsubscribe();
+      cleanupSync();
     };
   }, []);
 

@@ -4,6 +4,7 @@
 // ============================================================
 
 import { createClient, isSupabaseConfigured } from "./client";
+import { enqueueTask, initSyncQueueListener, type SyncAction } from "./sync-queue";
 import type {
   Wallet,
   Category,
@@ -89,11 +90,15 @@ export const authService = {
       return { error: "Supabase belum dikonfigurasi." };
     }
     const supabase = createClient();
-    const redirectUrl = typeof window !== "undefined" ? window.location.origin : "";
+    const redirectUrl = typeof window !== "undefined" ? `${window.location.origin}/auth/callback` : "";
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
         redirectTo: redirectUrl,
+        queryParams: {
+          access_type: "offline",
+          prompt: "consent",
+        },
       },
     });
     if (error) return { error: error.message };
@@ -118,11 +123,240 @@ export const authService = {
     if (error) return { error: error.message };
     return { error: null };
   },
+
+  async updatePassword(newPassword: string): Promise<{ error: string | null }> {
+    if (!isSupabaseConfigured()) {
+      return { error: "Supabase belum dikonfigurasi." };
+    }
+    const supabase = createClient();
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    if (error) return { error: error.message };
+    return { error: null };
+  },
 };
 
 // ============================================================
 // 2. DATABASE & SINKRONISASI SERVICE
 // ============================================================
+
+export async function executeRawAction(action: SyncAction, args: any[]): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  const supabase = createClient();
+
+  switch (action) {
+    case "saveWallet": {
+      const [wallet, userId] = args;
+      const { error } = await supabase.from("wallets").upsert({
+        id: wallet.id,
+        user_id: userId,
+        name: wallet.name,
+        type: wallet.type,
+        icon: wallet.icon,
+        color: wallet.color,
+        initial_balance: wallet.initialBalance,
+        created_at: wallet.createdAt,
+      });
+      if (error) throw error;
+      break;
+    }
+    case "deleteWallet": {
+      const [id] = args;
+      const { error } = await supabase.from("wallets").delete().eq("id", id);
+      if (error) throw error;
+      break;
+    }
+    case "saveCategory": {
+      const [cat, userId] = args;
+      const { error } = await supabase.from("categories").upsert({
+        id: cat.id,
+        user_id: userId,
+        name: cat.name,
+        type: cat.type,
+        icon: cat.icon,
+        color: cat.color,
+        is_default: cat.isDefault,
+      });
+      if (error) throw error;
+      break;
+    }
+    case "deleteCategory": {
+      const [id] = args;
+      const { error } = await supabase.from("categories").delete().eq("id", id);
+      if (error) throw error;
+      break;
+    }
+    case "saveTransaction": {
+      const [tx, userId] = args;
+      const { error } = await supabase.from("transactions").upsert({
+        id: tx.id,
+        user_id: userId,
+        wallet_id: tx.walletId,
+        category_id: tx.categoryId || null,
+        from_wallet_id: tx.fromWalletId || null,
+        to_wallet_id: tx.toWalletId || null,
+        goal_id: tx.goalId || null,
+        type: tx.type,
+        amount: tx.amount,
+        description: tx.description,
+        date: tx.date,
+        note: tx.note || null,
+        attachment_url: tx.attachment || null,
+        created_at: tx.createdAt,
+      });
+      if (error) throw error;
+      break;
+    }
+    case "deleteTransaction": {
+      const [id] = args;
+      const { error } = await supabase.from("transactions").delete().eq("id", id);
+      if (error) throw error;
+      break;
+    }
+    case "saveBudget": {
+      const [b, userId] = args;
+      const { error } = await supabase.from("budgets").upsert({
+        id: b.id,
+        user_id: userId,
+        category_id: b.categoryId,
+        amount: b.amount,
+        period: b.period,
+        created_at: b.createdAt,
+      });
+      if (error) throw error;
+      break;
+    }
+    case "deleteBudget": {
+      const [id] = args;
+      const { error } = await supabase.from("budgets").delete().eq("id", id);
+      if (error) throw error;
+      break;
+    }
+    case "saveGoal": {
+      const [goal, userId] = args;
+      const { error } = await supabase.from("savings_goals").upsert({
+        id: goal.id,
+        user_id: userId,
+        name: goal.name,
+        target_amount: goal.targetAmount,
+        icon: goal.icon,
+        color: goal.color,
+        deadline: goal.deadline,
+        created_at: goal.createdAt,
+      });
+      if (error) throw error;
+      break;
+    }
+    case "deleteGoal": {
+      const [id] = args;
+      const { error } = await supabase.from("savings_goals").delete().eq("id", id);
+      if (error) throw error;
+      break;
+    }
+    case "saveSavingsEntry": {
+      const [entry] = args;
+      const { error } = await supabase.from("savings_entries").upsert({
+        id: entry.id,
+        goal_id: entry.goalId,
+        wallet_id: entry.walletId || null,
+        type: entry.type,
+        amount: entry.amount,
+        date: entry.date,
+        note: entry.note || null,
+      });
+      if (error) throw error;
+      break;
+    }
+    case "saveRecurring": {
+      const [rec, userId] = args;
+      const { error } = await supabase.from("recurrings").upsert({
+        id: rec.id,
+        user_id: userId,
+        wallet_id: rec.walletId,
+        category_id: rec.categoryId || null,
+        type: rec.type,
+        amount: rec.amount,
+        description: rec.description,
+        frequency: rec.frequency,
+        active: rec.active,
+        last_processed: rec.lastProcessed || null,
+        created_at: rec.createdAt,
+      });
+      if (error) throw error;
+      break;
+    }
+    case "deleteRecurring": {
+      const [id] = args;
+      const { error } = await supabase.from("recurrings").delete().eq("id", id);
+      if (error) throw error;
+      break;
+    }
+    case "saveNotification": {
+      const [n, userId] = args;
+      const { error } = await supabase.from("notifications").upsert({
+        id: n.id,
+        user_id: userId,
+        type: n.type,
+        title: n.title,
+        message: n.message,
+        read: n.read,
+        created_at: n.date,
+      });
+      if (error) throw error;
+      break;
+    }
+    case "markNotificationRead": {
+      const [id] = args;
+      const { error } = await supabase.from("notifications").update({ read: true }).eq("id", id);
+      if (error) throw error;
+      break;
+    }
+    case "clearNotifications": {
+      const [userId] = args;
+      const { error } = await supabase.from("notifications").delete().eq("user_id", userId);
+      if (error) throw error;
+      break;
+    }
+    case "updateProfile": {
+      const [userId, patch, settings] = args;
+      const updateObj: Record<string, any> = {};
+      if (patch?.name) updateObj.name = patch.name;
+      if (patch?.avatarColor) updateObj.avatar_color = patch.avatarColor;
+      if (settings) {
+        if (settings.currency) updateObj.currency = settings.currency;
+        if (settings.dateFormat) updateObj.date_format = settings.dateFormat;
+        if (settings.showBalance !== undefined) updateObj.show_balance = settings.showBalance;
+        if (settings.notifBudget !== undefined) updateObj.notif_budget = settings.notifBudget;
+        if (settings.notifRecurring !== undefined) updateObj.notif_recurring = settings.notifRecurring;
+        if (settings.notifSavings !== undefined) updateObj.notif_savings = settings.notifSavings;
+      }
+      if (Object.keys(updateObj).length > 0) {
+        const { error } = await supabase.from("profiles").update(updateObj).eq("id", userId);
+        if (error) throw error;
+      }
+      break;
+    }
+  }
+}
+
+async function runWithOfflineQueue(action: SyncAction, args: any[]): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  if (typeof window !== "undefined" && !navigator.onLine) {
+    enqueueTask(action, args);
+    return;
+  }
+  try {
+    await executeRawAction(action, args);
+  } catch (err) {
+    console.warn(`[dbService] Gagal menjalankan ${action}, dialihkan ke antrean offline:`, err);
+    enqueueTask(action, args);
+  }
+}
+
+export function initDatabaseSync() {
+  return initSyncQueueListener(executeRawAction);
+}
 
 export const dbService = {
   /**
@@ -311,202 +545,78 @@ export const dbService = {
 
   // ---- Wallets ----
   async saveWallet(wallet: Wallet, userId: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("wallets").upsert({
-      id: wallet.id,
-      user_id: userId,
-      name: wallet.name,
-      type: wallet.type,
-      icon: wallet.icon,
-      color: wallet.color,
-      initial_balance: wallet.initialBalance,
-      created_at: wallet.createdAt,
-    });
+    return runWithOfflineQueue("saveWallet", [wallet, userId]);
   },
 
   async deleteWallet(id: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("wallets").delete().eq("id", id);
+    return runWithOfflineQueue("deleteWallet", [id]);
   },
 
   // ---- Categories ----
   async saveCategory(cat: Category, userId: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("categories").upsert({
-      id: cat.id,
-      user_id: userId,
-      name: cat.name,
-      type: cat.type,
-      icon: cat.icon,
-      color: cat.color,
-      is_default: cat.isDefault,
-    });
+    return runWithOfflineQueue("saveCategory", [cat, userId]);
   },
 
   async deleteCategory(id: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("categories").delete().eq("id", id);
+    return runWithOfflineQueue("deleteCategory", [id]);
   },
 
   // ---- Transactions ----
   async saveTransaction(tx: Transaction, userId: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("transactions").upsert({
-      id: tx.id,
-      user_id: userId,
-      wallet_id: tx.walletId,
-      category_id: tx.categoryId || null,
-      from_wallet_id: tx.fromWalletId || null,
-      to_wallet_id: tx.toWalletId || null,
-      goal_id: tx.goalId || null,
-      type: tx.type,
-      amount: tx.amount,
-      description: tx.description,
-      date: tx.date,
-      note: tx.note || null,
-      attachment_url: tx.attachment || null,
-      created_at: tx.createdAt,
-    });
+    return runWithOfflineQueue("saveTransaction", [tx, userId]);
   },
 
   async deleteTransaction(id: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("transactions").delete().eq("id", id);
+    return runWithOfflineQueue("deleteTransaction", [id]);
   },
 
   // ---- Budgets ----
   async saveBudget(b: Budget, userId: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("budgets").upsert({
-      id: b.id,
-      user_id: userId,
-      category_id: b.categoryId,
-      amount: b.amount,
-      period: b.period,
-      created_at: b.createdAt,
-    });
+    return runWithOfflineQueue("saveBudget", [b, userId]);
   },
 
   async deleteBudget(id: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("budgets").delete().eq("id", id);
+    return runWithOfflineQueue("deleteBudget", [id]);
   },
 
   // ---- Savings Goals & Entries ----
   async saveGoal(goal: SavingsGoal, userId: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("savings_goals").upsert({
-      id: goal.id,
-      user_id: userId,
-      name: goal.name,
-      target_amount: goal.targetAmount,
-      icon: goal.icon,
-      color: goal.color,
-      deadline: goal.deadline,
-      created_at: goal.createdAt,
-    });
+    return runWithOfflineQueue("saveGoal", [goal, userId]);
   },
 
   async deleteGoal(id: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("savings_goals").delete().eq("id", id);
+    return runWithOfflineQueue("deleteGoal", [id]);
   },
 
   async saveSavingsEntry(entry: SavingsEntry) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("savings_entries").upsert({
-      id: entry.id,
-      goal_id: entry.goalId,
-      wallet_id: entry.walletId || null,
-      type: entry.type,
-      amount: entry.amount,
-      date: entry.date,
-      note: entry.note || null,
-    });
+    return runWithOfflineQueue("saveSavingsEntry", [entry]);
   },
 
   // ---- Recurrings ----
   async saveRecurring(rec: Recurring, userId: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("recurrings").upsert({
-      id: rec.id,
-      user_id: userId,
-      wallet_id: rec.walletId,
-      category_id: rec.categoryId || null,
-      type: rec.type,
-      amount: rec.amount,
-      description: rec.description,
-      frequency: rec.frequency,
-      active: rec.active,
-      last_processed: rec.lastProcessed || null,
-      created_at: rec.createdAt,
-    });
+    return runWithOfflineQueue("saveRecurring", [rec, userId]);
   },
 
   async deleteRecurring(id: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("recurrings").delete().eq("id", id);
+    return runWithOfflineQueue("deleteRecurring", [id]);
   },
 
   // ---- Notifications ----
   async saveNotification(n: AppNotification, userId: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("notifications").upsert({
-      id: n.id,
-      user_id: userId,
-      type: n.type,
-      title: n.title,
-      message: n.message,
-      read: n.read,
-      created_at: n.date,
-    });
+    return runWithOfflineQueue("saveNotification", [n, userId]);
   },
 
   async markNotificationRead(id: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("notifications").update({ read: true }).eq("id", id);
+    return runWithOfflineQueue("markNotificationRead", [id]);
   },
 
   async clearNotifications(userId: string) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    await supabase.from("notifications").delete().eq("user_id", userId);
+    return runWithOfflineQueue("clearNotifications", [userId]);
   },
 
   // ---- Profile & Settings ----
   async updateProfile(userId: string, patch: Partial<UserProfile>, settings?: Partial<AppSettings>) {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-    const updateObj: Record<string, any> = {};
-    if (patch.name) updateObj.name = patch.name;
-    if (patch.avatarColor) updateObj.avatar_color = patch.avatarColor;
-    if (settings) {
-      if (settings.currency) updateObj.currency = settings.currency;
-      if (settings.dateFormat) updateObj.date_format = settings.dateFormat;
-      if (settings.showBalance !== undefined) updateObj.show_balance = settings.showBalance;
-      if (settings.notifBudget !== undefined) updateObj.notif_budget = settings.notifBudget;
-      if (settings.notifRecurring !== undefined) updateObj.notif_recurring = settings.notifRecurring;
-      if (settings.notifSavings !== undefined) updateObj.notif_savings = settings.notifSavings;
-    }
-
-    if (Object.keys(updateObj).length > 0) {
-      await supabase.from("profiles").update(updateObj).eq("id", userId);
-    }
+    return runWithOfflineQueue("updateProfile", [userId, patch, settings]);
   },
 
   // ---- Storage: Upload Bukti Transaksi ----
