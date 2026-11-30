@@ -1,0 +1,24 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 100" fill="none">
+  <defs>
+    <linearGradient id="accent" x1="10" y1="15" x2="90" y2="85">
+      <stop stop-color="#B9F2D0"></stop>
+      <stop offset="1" stop-color="#65C99A"></stop>
+    </linearGradient>
+  </defs>
+
+  <!-- Brand Icon -->
+  <g transform="translate(5 5)">
+    <rect x="10" y="22" width="68" height="65" rx="15" fill="url(#accent)"></rect>
+    <path d="M18 24V19C18 13 23 9 29 9H65C72 9 77 14 77 21V27" stroke="url(#accent)" stroke-width="7" stroke-linecap="round"></path>
+    <path d="M10 43C10 37 15 33 22 33H82V75C82 82 77 87 70 87H24C15 87 10 81 10 74V43Z" fill="#173B30"></path>
+    <path d="M57 47H84C89 47 92 51 92 56V65C92 70 89 74 84 74H57C48 74 43 68 43 60C43 52 48 47 57 47Z" fill="#E5B96B"></path>
+    <circle cx="70" cy="60" r="4" fill="#173B30"></circle>
+    <path d="M24 59L34 68L49 49" stroke="#B9F2D0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="112" y="58" font-family="Inter, Arial, sans-serif" font-size="29" font-weight="800" letter-spacing="-1.1" fill="#173B30">DOMPETACU</text>
+
+  <text x="114" y="77" font-family="Inter, Arial, sans-serif" font-size="9" font-weight="600" letter-spacing="2.3" fill="#779487">MANAGE YOUR FINANCE</text>
+</svg>

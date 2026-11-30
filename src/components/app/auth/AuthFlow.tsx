@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Wallet as WalletLogo } from "lucide-react";
 import { LoginForm } from "./LoginForm";
 import { RegisterForm } from "./RegisterForm";
 import { ForgotPasswordForm, ForgotSuccess, ResetPasswordForm } from "./PasswordForms";
@@ -28,11 +27,12 @@ export function AuthFlow() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-[440px]">
         {/* Logo */}
-        <div className="mb-6 flex items-center justify-center gap-3">
-          <div className="flex size-12 items-center justify-center rounded-[14px] bg-primary shadow-[0_6px_18px_rgba(37,137,216,0.3)]">
-            <WalletLogo className="size-6 text-primary-foreground" strokeWidth={2} />
-          </div>
-          <span className="text-2xl font-extrabold tracking-tight text-foreground">DOMPETACU</span>
+        <div className="mb-6 flex items-center justify-center">
+          <img
+            src="/logo_utama.svg"
+            alt="DOMPETACU"
+            className="h-12 w-auto object-contain sm:h-14"
+          />
         </div>
 
         {/* Kartu form */}

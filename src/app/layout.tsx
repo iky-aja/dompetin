@@ -15,7 +15,9 @@ export const metadata: Metadata = {
     "Kelola keuangan pribadi Anda: catat pemasukan dan pengeluaran, kelola dompet, anggaran, target tabungan, dan lihat laporan keuangan.",
   keywords: ["dompetacu", "keuangan pribadi", "finance tracker", "dompet", "anggaran"],
   icons: {
-    icon: "/logo.svg",
+    icon: [{ url: "/logo.svg", type: "image/svg+xml" }],
+    shortcut: "/logo.svg",
+    apple: "/logo.svg",
   },
 };
 
