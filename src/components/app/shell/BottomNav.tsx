@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "framer-motion";
 import { Home, History, ChartColumn, UserRound, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/lib/store";
@@ -66,11 +67,19 @@ function NavItemButton({
     <button
       onClick={onClick}
       className={cn(
-        "flex h-full flex-col items-center justify-center gap-0.5 px-1 transition-colors",
+        "relative flex h-full flex-col items-center justify-center gap-0.5 px-1 transition-colors",
         active ? "text-primary" : "text-muted-foreground hover:text-foreground"
       )}
       aria-current={active ? "page" : undefined}
     >
+      {active && (
+        <motion.span
+          layoutId="bottomnav-active-bar"
+          transition={{ type: "spring", stiffness: 460, damping: 36 }}
+          className="absolute top-0 h-[2.5px] w-7 rounded-b-full bg-primary"
+          aria-hidden="true"
+        />
+      )}
       <Icon className="size-5" strokeWidth={active ? 2.1 : 1.7} />
       <span className={cn("text-[10px]", active ? "font-bold" : "font-medium")}>{item.label}</span>
     </button>

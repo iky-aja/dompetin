@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu, Wallet as WalletLogo } from "lucide-react";
+import { Menu } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { NotificationBell, AvatarDropdown } from "@/components/app/notifications/NotificationDropdown";
 import { SidebarContent } from "./Sidebar";
@@ -36,16 +36,17 @@ export function TopNavbar() {
             </SheetTrigger>
             <SheetContent side="left" className="w-[280px] border-border bg-sidebar p-0">
               <SheetTitle className="sr-only">Menu Navigasi</SheetTitle>
-              <SidebarContent onNavigate={() => setSidebarOpen(false)} />
+              <SidebarContent onNavigate={() => setSidebarOpen(false)} instanceId="mobile" />
             </SheetContent>
           </Sheet>
 
           {/* Logo mobile */}
-          <div className="flex items-center gap-2 lg:hidden">
-            <div className="flex size-9 items-center justify-center rounded-[10px] bg-primary">
-              <WalletLogo className="size-4 text-primary-foreground" strokeWidth={2} />
-            </div>
-            <span className="text-sm font-extrabold tracking-tight text-foreground">DOMPETACU</span>
+          <div className="flex items-center lg:hidden">
+            <img
+              src="/logo_utama.svg"
+              alt="DOMPETACU"
+              className="h-7 w-auto max-w-[170px] object-contain sm:h-8"
+            />
           </div>
 
           {/* Sapaan desktop */}

@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Upload, X } from "lucide-react";
+import { Loader2, Upload, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -72,6 +72,7 @@ function TransactionForm({ editing, defaultType, onClose }: TransactionFormProps
   const [attachment, setAttachment] = useState<string | undefined>(editing?.attachment);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const filteredCategories = useMemo(
@@ -108,14 +109,19 @@ function TransactionForm({ editing, defaultType, onClose }: TransactionFormProps
 
     const userId = useAuthStore.getState().userId;
     if (userId && isSupabaseConfigured()) {
+      setUploadingReceipt(true);
       toast.loading("Mengunggah struk ke Supabase Storage...", { id: "upload-receipt" });
-      const { url, error } = await dbService.uploadReceipt(file, userId);
-      if (error || !url) {
-        toast.error("Gagal mengunggah struk: " + (error || "Unknown error"), { id: "upload-receipt" });
-        return;
+      try {
+        const { url, error } = await dbService.uploadReceipt(file, userId);
+        if (error || !url) {
+          toast.error("Gagal mengunggah struk: " + (error || "Unknown error"), { id: "upload-receipt" });
+          return;
+        }
+        setAttachment(url);
+        toast.success("Struk berhasil diunggah!", { id: "upload-receipt" });
+      } finally {
+        setUploadingReceipt(false);
       }
-      setAttachment(url);
-      toast.success("Struk berhasil diunggah!", { id: "upload-receipt" });
     } else {
       const reader = new FileReader();
       reader.onload = () => {
@@ -320,14 +326,26 @@ function TransactionForm({ editing, defaultType, onClose }: TransactionFormProps
           ) : (
             <button
               type="button"
+              disabled={uploadingReceipt}
               onClick={() => fileRef.current?.click()}
-              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-[12px] border border-dashed border-border bg-card py-5 transition-colors hover:border-primary/40 hover:bg-accent/40"
+              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-[12px] border border-dashed border-border bg-card py-5 transition-colors hover:border-primary/40 hover:bg-accent/40 disabled:cursor-wait disabled:opacity-70"
             >
-              <Upload className="size-5 text-muted-foreground" strokeWidth={1.6} />
-              <span className="text-[13px] font-medium text-foreground">
-                Klik untuk unggah foto struk
-              </span>
-              <span className="text-[11px] text-muted-foreground">JPG atau PNG, maks 400KB</span>
+              {uploadingReceipt ? (
+                <>
+                  <Loader2 className="size-5 animate-spin text-primary" strokeWidth={1.8} />
+                  <span className="text-[13px] font-medium text-foreground">
+                    Mengunggah struk...
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Upload className="size-5 text-muted-foreground" strokeWidth={1.6} />
+                  <span className="text-[13px] font-medium text-foreground">
+                    Klik untuk unggah foto struk
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">JPG atau PNG, maks 400KB</span>
+                </>
+              )}
             </button>
           )}
           <input

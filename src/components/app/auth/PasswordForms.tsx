@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { CircleCheck, KeyRound, Mail } from "lucide-react";
+import { CircleCheck, KeyRound, Loader2, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/lib/store";
 import { authService } from "@/lib/supabase/service";
@@ -97,8 +97,17 @@ export function ForgotPasswordForm({ onSwitch, onSent }: ForgotPasswordFormProps
         disabled={loading}
         className="h-11 w-full rounded-xl bg-primary text-sm font-semibold"
       >
-        {loading ? "Mengirim..." : "Kirim Link Reset"}
-        {!loading && <Mail className="size-4" />}
+        {loading ? (
+          <>
+            <Loader2 className="size-4 animate-spin" />
+            Mengirim...
+          </>
+        ) : (
+          <>
+            Kirim Link Reset
+            <Mail className="size-4" />
+          </>
+        )}
       </Button>
 
       <p className="pt-1 text-center text-[13px] text-muted-foreground">
@@ -223,7 +232,14 @@ export function ResetPasswordForm({ email, onSwitch, onResetSuccess }: ResetPass
         disabled={loading}
         className="h-11 w-full rounded-xl bg-primary text-sm font-semibold"
       >
-        {loading ? "Menyimpan..." : "Simpan Password Baru"}
+        {loading ? (
+          <>
+            <Loader2 className="size-4 animate-spin" />
+            Menyimpan...
+          </>
+        ) : (
+          "Simpan Password Baru"
+        )}
       </Button>
       <p className="pt-1 text-center text-[13px] text-muted-foreground">
         <button type="button" onClick={onSwitch} className="font-semibold text-primary hover:underline">

@@ -1,6 +1,6 @@
 "use client";
 
-import { Wallet as WalletLogo } from "lucide-react";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { NAV_SECTIONS } from "./nav-config";
 import { useFinanceStore, useUiStore } from "@/lib/store";
@@ -12,9 +12,10 @@ import type { ViewKey } from "@/lib/types";
 
 interface SidebarContentProps {
   onNavigate?: () => void;
+  instanceId?: "desktop" | "mobile";
 }
 
-export function SidebarContent({ onNavigate }: SidebarContentProps) {
+export function SidebarContent({ onNavigate, instanceId = "desktop" }: SidebarContentProps) {
   const view = useUiStore((s) => s.view);
   const setView = useUiStore((s) => s.setView);
   const unread = useFinanceStore(
@@ -24,14 +25,12 @@ export function SidebarContent({ onNavigate }: SidebarContentProps) {
   return (
     <div className="flex h-full flex-col">
       {/* Logo */}
-      <div className="flex items-center gap-2.5 px-5 pb-5 pt-6">
-        <div className="flex size-10 items-center justify-center rounded-[12px] bg-primary">
-          <WalletLogo className="size-5 text-primary-foreground" strokeWidth={2} />
-        </div>
-        <div>
-          <p className="text-[15px] font-extrabold tracking-tight text-foreground">DOMPETACU</p>
-          <p className="text-[10px] font-medium text-muted-foreground">Keuangan Pribadi</p>
-        </div>
+      <div className="flex items-center gap-3 px-5 pb-5 pt-6">
+        <img
+          src="/logo_utama.svg"
+          alt="DOMPETACU Logo"
+          className="h-10 w-auto max-w-[190px] object-contain"
+        />
       </div>
 
       {/* Menu */}
@@ -53,19 +52,30 @@ export function SidebarContent({ onNavigate }: SidebarContentProps) {
                       }}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13px] font-semibold transition-all",
+                        "group relative flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13px] font-semibold transition-colors",
                         active
-                          ? "bg-accent text-accent-foreground"
+                          ? "text-accent-foreground"
                           : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                       )}
                     >
+                      {active && (
+                        <motion.span
+                          layoutId={`sidebar-active-${instanceId}`}
+                          transition={{ type: "spring", stiffness: 450, damping: 36 }}
+                          className="absolute inset-0 rounded-[12px] bg-accent"
+                          aria-hidden="true"
+                        />
+                      )}
                       <item.icon
-                        className={cn("size-[18px] shrink-0", active ? "" : "text-muted-foreground group-hover:text-foreground")}
+                        className={cn(
+                          "relative z-10 size-[18px] shrink-0",
+                          active ? "" : "text-muted-foreground group-hover:text-foreground"
+                        )}
                         strokeWidth={active ? 2.1 : 1.8}
                       />
-                      <span className="flex-1 text-left">{item.label}</span>
+                      <span className="relative z-10 flex-1 text-left">{item.label}</span>
                       {item.key === "notifications" && unread > 0 && (
-                        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[10px] font-bold text-white">
+                        <span className="relative z-10 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[10px] font-bold text-white">
                           {unread > 9 ? "9+" : unread}
                         </span>
                       )}
@@ -88,7 +98,7 @@ export function SidebarContent({ onNavigate }: SidebarContentProps) {
 export function Sidebar() {
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] border-r border-border bg-sidebar lg:block">
-      <SidebarContent />
+      <SidebarContent instanceId="desktop" />
     </aside>
   );
 }

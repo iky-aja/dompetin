@@ -10,6 +10,7 @@ import {
   FileDown,
   FileText,
   FileUp,
+  Loader2,
   LogOut,
   Monitor,
   Moon,
@@ -461,6 +462,7 @@ function DataSection() {
 
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   function handleExportCSV() {
     exportCSV(transactions, categories, wallets);
@@ -468,12 +470,15 @@ function DataSection() {
   }
 
   async function handleExportPDF() {
-    if (!user) return;
+    if (!user || exportingPdf) return;
+    setExportingPdf(true);
     try {
       await exportPDF(transactions, categories, wallets, settings, user.name);
       toast.success("Laporan PDF berhasil diunduh");
     } catch {
       toast.error("Gagal membuat laporan PDF");
+    } finally {
+      setExportingPdf(false);
     }
   }
 
@@ -517,11 +522,12 @@ function DataSection() {
         </Button>
         <Button
           variant="outline"
+          disabled={exportingPdf}
           onClick={handleExportPDF}
           className="h-11 rounded-xl border-border bg-transparent text-[13px] font-semibold hover:bg-secondary"
         >
-          <FileText className="size-4" />
-          Export PDF
+          {exportingPdf ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
+          {exportingPdf ? "Menyiapkan PDF..." : "Export PDF"}
         </Button>
         <Button
           variant="outline"

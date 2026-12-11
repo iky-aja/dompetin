@@ -1,22 +1,23 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { AnimatePresence } from "framer-motion";
 import { Toaster } from "sonner";
-import { Wallet as WalletLogo } from "lucide-react";
 import { AppShell } from "@/components/app/shell/AppShell";
 import { AuthFlow } from "@/components/app/auth/AuthFlow";
+import { BrandSplash, MotionProvider } from "@/components/app/common/MotionPrimitives";
 import { useFinanceStore, useAuthStore } from "@/lib/store";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { initDatabaseSync } from "@/lib/supabase/service";
 
 // ============================================================
-// AppRoot — gerbang auth + tema + toaster global
+// AppRoot — gerbang auth + preloader/splash + tema + toaster global
 // ============================================================
 
 const emptySubscribe = () => () => {};
 
 function useStoreHydrated(): boolean {
-  return useSyncExternalStore( 
+  return useSyncExternalStore(
     emptySubscribe,
     () => true,
     () => false
@@ -26,18 +27,34 @@ function useStoreHydrated(): boolean {
 export default function AppRoot() {
   const hydrated = useStoreHydrated();
   const sessionEmail = useAuthStore((s) => s.sessionEmail);
+  const [authChecking, setAuthChecking] = useState(() => isSupabaseConfigured());
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
+
     const cleanupSync = initDatabaseSync();
     const supabase = createClient();
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        useAuthStore.getState().setSession(session.user.email ?? null, session.user.id);
-        useFinanceStore.getState().loadFromSupabase(session.user.id);
-      }
-    });
+    // Failsafe agar splash screen tidak pernah macet bila jaringan lambat/mati
+    const safetyTimer = setTimeout(() => {
+      setAuthChecking(false);
+    }, 4500);
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (session?.user) {
+          useAuthStore.getState().setSession(session.user.email ?? null, session.user.id);
+          useFinanceStore.getState().loadFromSupabase(session.user.id);
+        }
+      })
+      .catch((err) => {
+        console.error("[Auth] Gagal memeriksa sesi:", err);
+      })
+      .finally(() => {
+        clearTimeout(safetyTimer);
+        setAuthChecking(false);
+      });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (session?.user) {
@@ -49,26 +66,17 @@ export default function AppRoot() {
     });
 
     return () => {
+      clearTimeout(safetyTimer);
       subscription.unsubscribe();
       cleanupSync();
     };
   }, []);
 
-  if (!hydrated) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-3">
-          <div className="flex size-14 animate-pulse items-center justify-center rounded-[16px] bg-primary">
-            <WalletLogo className="size-7 text-primary-foreground" strokeWidth={2} />
-          </div>
-          <p className="text-sm font-bold tracking-tight text-foreground">DOMPETACU</p>
-        </div>
-      </div>
-    );
-  }
+  // Tampilkan splash hanya selama SSR hydration atau verifikasi sesi awal (tanpa cache sesi)
+  const showSplash = !hydrated || (authChecking && !sessionEmail);
 
   return (
-    <>
+    <MotionProvider>
       <Toaster
         position="top-center"
         gap={8}
@@ -79,7 +87,21 @@ export default function AppRoot() {
           },
         }}
       />
-      {sessionEmail ? <AppShell /> : <AuthFlow />}
-    </>
+
+      <AnimatePresence>
+        {showSplash && (
+          <BrandSplash
+            key="brand-splash"
+            statusText={
+              !hydrated
+                ? "Menyiapkan sistem keuangan..."
+                : "Memeriksa sesi akun..."
+            }
+          />
+        )}
+      </AnimatePresence>
+
+      {hydrated && !showSplash && (sessionEmail ? <AppShell /> : <AuthFlow />)}
+    </MotionProvider>
   );
 }

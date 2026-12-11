@@ -88,6 +88,9 @@ interface FinanceState {
   notifications: AppNotification[];
   settings: AppSettings;
   seeded: boolean;
+  isSyncing: boolean;
+  hasSynced: boolean;
+  syncError: string | null;
 
   // data
   loadFromSupabase: (userId: string) => Promise<boolean>;
@@ -153,8 +156,12 @@ export const useFinanceStore = create<FinanceState>()(
       notifications: [],
       settings: DEFAULT_SETTINGS,
       seeded: false,
+      isSyncing: false,
+      hasSynced: false,
+      syncError: null,
 
       loadFromSupabase: async (userId: string) => {
+        set({ isSyncing: true, syncError: null });
         try {
           const res = await dbService.fetchFullUserData(userId);
           if (!res) return false;
@@ -192,7 +199,10 @@ export const useFinanceStore = create<FinanceState>()(
           return true;
         } catch (err) {
           console.error("Gagal sinkronisasi data dari Supabase:", err);
+          set({ syncError: "Gagal menyinkronkan data terbaru." });
           return false;
+        } finally {
+          set({ isSyncing: false, hasSynced: true });
         }
       },
 
@@ -206,6 +216,8 @@ export const useFinanceStore = create<FinanceState>()(
           recurrings: [],
           notifications: [],
           seeded: true,
+          hasSynced: false,
+          syncError: null,
         });
       },
 
@@ -652,6 +664,10 @@ export const useFinanceStore = create<FinanceState>()(
       name: "dompetacu-finance",
       storage: createJSONStorage(() => localStorage),
       version: 1,
+      partialize: (state) => {
+        const { isSyncing: _s, hasSynced: _h, syncError: _e, ...persisted } = state;
+        return persisted as FinanceState;
+      },
     }
   )
 );
